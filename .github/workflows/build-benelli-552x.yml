@@ -1,0 +1,40 @@
+name: Build Benelli 552X 2025 IPA
+
+on:
+  push:
+    branches: [build/benelli-552x-2025-800x368]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      TDS_BUNDLE_IDENTIFIER: com.hanlinzhou.SameDeviceCarPlayPoC
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build CarLink Direct library
+        run: |
+          rustup target add aarch64-apple-ios
+          bash Tools/build_carlink_direct.sh
+      - name: Build iOS Release
+        run: |
+          python3 Tools/generate_project.py
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -quiet -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+      - name: Package unsigned IPA
+        run: |
+          mkdir Payload
+          ditto build/Build/Products/Release-iphoneos/TDSCarKit.app Payload/TDSCarKit.app
+          ditto -c -k --keepParent Payload CarWithin-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-unsigned
+          path: CarWithin-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 1
